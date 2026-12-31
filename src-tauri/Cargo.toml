@@ -21,6 +21,10 @@ serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-wdio-webdriver = { version = "2", optional = true }
 
+# A mesma versão que o Tauri já usa
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["UI_ViewManagement"] }
+
 # Só para o robô de testes: deixa controlar o app de fora, então nunca entra na versão publicada
 [features]
 passeio = ["dep:tauri-plugin-wdio-webdriver"]

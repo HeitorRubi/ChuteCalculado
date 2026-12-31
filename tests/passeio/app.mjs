@@ -13,6 +13,7 @@ import WebDriver from 'webdriver'
 
 const PRAZO_MS = 10_000
 const PAUSA_MS = 20
+const DESENHAR_A_DICA_MS = 50
 const OLHAR_A_REDE_MS = 6_000
 const TELA_PRONTA = 'main'
 const TAMANHO = { largura: 1100, altura: 720 }
@@ -55,6 +56,15 @@ export async function noPrazo(promessa, oque) {
   try { return await Promise.race([promessa, estouro]) } finally { relogio.abort(); estouro.catch((erro) => { if (erro.name !== 'AbortError') throw erro }) }
 }
 
+// Pergunta de novo até a resposta valer, e devolve ela
+export const esperarAte = (perguntar, oque) => noPrazo((async () => {
+  for (;;) {
+    const resposta = await perguntar()
+    if (resposta) return resposta
+    await esperar(PAUSA_MS)
+  }
+})(), oque)
+
 async function portaLivre() {
   const servidor = createServer().listen(0, '127.0.0.1')
   await once(servidor, 'listening')
@@ -74,9 +84,9 @@ async function conectar(porta, { processo, saida }) {
   return WebDriver.newSession({ hostname: '127.0.0.1', port: porta, logLevel: 'error', capabilities: {} })
 }
 
-async function esperarTela(navegador, tela) {
+function esperarTela(navegador, tela, oque) {
   const estaPronta = `const tela = document.querySelector(${JSON.stringify(tela)}); return !!tela && getComputedStyle(tela).visibility === 'visible' && document.fonts.status === 'loaded' && [...document.images].every((i) => i.complete)`
-  while (!(await navegador.executeScript(estaPronta, []))) await esperar(PAUSA_MS)
+  return esperarAte(() => navegador.executeScript(estaPronta, []), oque)
 }
 
 export async function abrirApp(dados, { tela = TELA_PRONTA } = {}) {
@@ -84,14 +94,19 @@ export async function abrirApp(dados, { tela = TELA_PRONTA } = {}) {
   const comecou = performance.now()
   const app = iniciarProcesso({ CHUTE_DADOS: dados, TAURI_WEBDRIVER_PORT: String(porta) })
   const navegador = await noPrazo(conectar(porta, app), 'o app abrir')
-  await noPrazo(esperarTela(navegador, tela), 'a primeira tela aparecer')
+  await esperarTela(navegador, tela, 'a primeira tela aparecer')
   const abriuEmMs = Math.round(performance.now() - comecou)
+  const letraDoAparelho = await navegador.executeScript("return document.documentElement.style.getPropertyValue('--letra-do-aparelho')", [])
+  // O tamanho de letra do Windows deste PC mudaria as medidas e as fotos
+  await navegador.executeScript("document.documentElement.style.setProperty('--letra-do-aparelho', 1)", [])
   return {
     navegador,
     abriuEmMs,
+    letraDoAparelho,
+    dados,
     pid: app.processo.pid,
-    esperarTela: (outra) => noPrazo(esperarTela(navegador, outra), `a tela ${outra} aparecer`),
-    fotografar: (nome) => fotografar(navegador, nome),
+    esperarTela: (outra) => esperarTela(navegador, outra, `a tela ${outra} aparecer`),
+    fotografar: (nome, largura) => fotografar(navegador, nome, largura),
     async fechar() {
       await navegador.closeWindow()
       return noPrazo(app.saida.fim, 'o app fechar')
@@ -100,8 +115,10 @@ export async function abrirApp(dados, { tela = TELA_PRONTA } = {}) {
 }
 
 // Tamanho fixo: a mesma tela gera sempre a mesma imagem
-async function fotografar(navegador, nome) {
-  await navegador.setWindowRect(null, null, TAMANHO.largura, TAMANHO.altura)
+async function fotografar(navegador, nome, largura = TAMANHO.largura) {
+  await navegador.setWindowRect(null, null, largura, TAMANHO.altura)
+  // Automático segue o Windows deste PC, e a foto mudaria com ele
+  await navegador.executeScript("if (document.documentElement.dataset.tema === 'automatico') document.documentElement.dataset.tema = 'claro'", [])
   await navegador.executeAsyncScript('const pronto = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(() => pronto()))', [])
   const imagem = Buffer.from(await navegador.takeScreenshot(), 'base64')
   if (pastaDasCapturas) {
@@ -112,7 +129,7 @@ async function fotografar(navegador, nome) {
 }
 
 export const lerRegistro = (dados) =>
-  globSync('registros/*.jsonl', { cwd: dados }).sort().flatMap((nome) => readFileSync(join(dados, nome), 'utf8').split('\n').filter(Boolean).map((linha) => JSON.parse(linha)))
+  globSync('registros/*.jsonl', { cwd: dados }).sort().flatMap((nome) => readFileSync(join(dados, nome), 'utf8').split('\n').filter((linha) => linha.endsWith('}')).map((linha) => JSON.parse(linha)))
 
 // O testar.mjs lê o índice: liga cada falha ao registro dela e decide o QA6-05
 function guardarRegistro(teste, dados, esperados) {
@@ -134,6 +151,13 @@ export function mudarRelogio(dados, hora) {
 export function lerBanco(dados, sql) {
   const banco = new DatabaseSync(join(dados, 'chute.db'), { readOnly: true })
   try { return banco.prepare(sql).all().map((linha) => ({ ...linha })) } finally { banco.close() }
+}
+
+// Outro programa segura o banco: nada é guardado até chamar a função devolvida
+export function ocuparBanco(dados) {
+  const outro = new DatabaseSync(join(dados, 'chute.db'))
+  outro.exec('BEGIN IMMEDIATE')
+  return () => outro.close()
 }
 
 const rodar = async (programa, ...argumentos) => (await promisify(execFile)(programa, argumentos, { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 })).stdout
@@ -163,8 +187,32 @@ export async function conexoesParaFora(pid) {
   return [...vistas]
 }
 
+// O monitor pode ser menor que o pedido, e a tela só sabe do tamanho novo um pouco depois
+export async function mudarLargura({ navegador }, largura, altura = 800) {
+  const [cabe] = await navegador.executeScript('return [Math.min(arguments[0], screen.availWidth)]', [largura])
+  await navegador.setWindowRect(null, null, cabe, altura)
+  await esperarAte(async () => Math.abs(await navegador.executeScript('return innerWidth', []) - cabe) <= 20, `a janela ficar com ${cabe} px`)
+}
+
+// Troca de tela pelo menu, e só volta com a troca já no registro: senão a linha dela se mistura com as do que o teste faz depois
+export async function irPara({ navegador, dados }, titulo) {
+  const vezesDesdeQueAbriu = (acao) => {
+    const linhas = lerRegistro(dados)
+    return linhas.slice(linhas.findLastIndex((linha) => linha.acao === 'abrir_dados')).filter((linha) => linha.acao === acao).length
+  }
+  const trocas = () => vezesDesdeQueAbriu('abrir_tela')
+  // A abertura do app também é uma troca, para Início
+  await esperarAte(trocas, 'a primeira tela entrar no registro')
+  const antes = trocas()
+  await navegador.executeScript('[...document.querySelectorAll("nav button")].find((b) => b.textContent === arguments[0]).click()', [titulo])
+  const pronta = "return document.querySelector('nav [aria-current]')?.textContent === arguments[0]"
+  await esperarAte(() => trocas() > antes && navegador.executeScript(pronta, [titulo]), `a tela ${titulo} abrir`)
+  // A dica da tela depende de uma resposta do Rust: sem esperar, ela empurra o conteúdo no meio do teste
+  await esperarAte(() => vezesDesdeQueAbriu('dicas_vistas'), 'as dicas serem lidas')
+  await navegador.executeAsyncScript('setTimeout(arguments[1], arguments[0])', [DESENHAR_A_DICA_MS])
+}
+
 export async function clicarEEsperarAviso({ navegador }) {
   await navegador.executeScript("document.querySelector('.relatorio button').click()", [])
-  const ler = () => navegador.executeScript("return document.querySelector('[role=status]').textContent", [])
-  return noPrazo((async () => { for (;;) { const aviso = await ler(); if (aviso && aviso !== 'Salvando…') return aviso; await esperar(PAUSA_MS) } })(), 'o aviso aparecer')
+  return esperarAte(() => navegador.executeScript("const aviso = document.querySelector('[role=status]').textContent; return aviso !== 'Salvando…' && aviso", []), 'o aviso aparecer')
 }

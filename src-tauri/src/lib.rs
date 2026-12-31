@@ -23,7 +23,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .setup(|app| preparar(app, indicada))
         .invoke_handler(tauri::generate_handler![
             m8_dados::abrir_dados,
-            m8_dados::salvar_relatorio
+            m8_dados::dicas_vistas,
+            m8_dados::guardar_aparencia,
+            m8_dados::guardar_dicas_vistas,
+            m8_dados::letra_do_aparelho,
+            m8_dados::salvar_relatorio,
+            registro::abrir_tela,
+            registro::tela_quebrou
         ]);
     #[cfg(feature = "passeio")]
     let app = app.plugin(tauri_plugin_wdio_webdriver::init());

@@ -3,10 +3,12 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
-use super::Dados;
+use super::aparencia::Aparencia;
 use super::banco::{self, ARQUIVO};
 use super::migracoes::{self, MIGRACOES};
+use super::neste_aparelho;
 use super::relatorio;
+use super::{APARENCIA, Dados};
 use crate::registro::Registro;
 use crate::tests::Pasta;
 
@@ -383,4 +385,51 @@ fn s8_r005_copias_que_nao_dao_para_ler_nao_viram_banco_vazio() {
     fs::write(pasta.copias(), "não dá para listar").unwrap();
     banco::abrir(&pasta.0).unwrap_err();
     assert!(!pasta.0.join(ARQUIVO).exists());
+}
+
+fn escolha(cor: &str, tema: &str, letra: &str) -> Aparencia {
+    let texto = format!(r#"{{"cor":"{cor}","tema":"{tema}","letra":"{letra}"}}"#);
+    serde_json::from_str(&texto).unwrap()
+}
+
+#[test]
+fn s0_10_a_aparencia_continua_depois_de_fechar_o_app() {
+    let pasta = Pasta::nova();
+    let dados = Dados::em(pasta.0.clone());
+    assert_eq!(dados.abrir().unwrap(), Aparencia::default());
+    let nova = escolha("clara", "escuro", "muito_grande");
+    dados
+        .usar(|c| neste_aparelho::guardar(c, APARENCIA, &nova))
+        .unwrap();
+    drop(dados);
+    let depois = Dados::em(pasta.0.clone()).abrir().unwrap();
+    assert_eq!(depois, nova);
+}
+
+#[test]
+fn s0_10_a_aparencia_fica_so_neste_aparelho() {
+    let pasta = Pasta::nova();
+    let conexao = banco::abrir(&pasta.0).unwrap();
+    let antes = linhas(&conexao, "aparelhos");
+    neste_aparelho::guardar(&conexao, APARENCIA, &escolha("capa", "claro", "grande")).unwrap();
+    assert_eq!(linhas(&conexao, "aparelhos"), antes);
+    assert_eq!(linhas(&conexao, "neste_aparelho").len(), 2);
+}
+
+#[test]
+fn aparencia_que_esta_versao_nao_entende_volta_ao_padrao() {
+    let pasta = Pasta::nova();
+    let conexao = banco::abrir(&pasta.0).unwrap();
+    let futura = r#"INSERT INTO neste_aparelho VALUES ('aparencia', '{"cor":"roxa"}')"#;
+    conexao.execute(futura, []).unwrap();
+    let lida: Aparencia = neste_aparelho::ler(&conexao, APARENCIA).unwrap();
+    assert_eq!(lida, Aparencia::default());
+}
+
+#[test]
+fn guardar_com_o_banco_fechado_avisa() {
+    let pasta = Pasta::nova();
+    let dados = Dados::em(pasta.0.clone());
+    let erro = dados.usar(|c| neste_aparelho::guardar(c, APARENCIA, &Aparencia::default()));
+    assert_eq!(erro.unwrap_err().codigo, "banco_fechado");
 }

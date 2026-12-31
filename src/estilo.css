@@ -1,8 +1,24 @@
+@import './cores.css';
+
+/* Títulos e números grandes. Só as letras usadas em português, tiradas da Dela Gothic One (licença ao lado do arquivo) */
+@font-face {
+  font-family: Dela;
+  src: url('./fontes/dela.woff2');
+}
+
+/* Letra e espaço em rem: tudo cresce junto com o tamanho escolhido no aparelho e no app */
 :root {
-  --fundo: #1b2150;
-  --texto: #f3f4fb;
-  --texto-suave: #c3c8e6;
-  --borda: #6f78b0;
+  --letra-do-aparelho: 1;
+  --letra-do-app: 1;
+  font-size: calc(100% * var(--letra-do-aparelho) * var(--letra-do-app));
+}
+
+[data-letra='grande'] {
+  --letra-do-app: 1.25;
+}
+
+[data-letra='muito_grande'] {
+  --letra-do-app: 1.5;
 }
 
 * {
@@ -14,6 +30,25 @@ body {
   background: var(--fundo);
   color: var(--texto);
   font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0 16px;
+  border: 1.5px solid var(--borda);
+  border-radius: 14px;
+  background: var(--cartao);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible,
+label:has(input:focus-visible) {
+  outline: 3px solid var(--texto);
+  outline-offset: 2px;
 }
 
 .capa-abertura {
@@ -25,66 +60,15 @@ body {
   object-position: center 30%;
 }
 
-.inicio {
-  display: flex;
-  min-height: 100vh;
-}
-
-.inicio-capa {
-  width: 45%;
-  height: 100vh;
-  object-fit: cover;
-  object-position: center 30%;
-}
-
-.inicio-texto {
-  flex: 1;
-  align-self: center;
-  padding: 32px;
-}
-
-.inicio-texto h1 {
-  margin: 0 0 12px;
-  font-size: clamp(28px, 5vw, 56px);
-}
-
-.inicio-texto p {
-  margin: 0;
-  color: var(--texto-suave);
-  font-size: 18px;
-}
-
-.relatorio {
-  margin-top: 32px;
-}
-
-.relatorio button {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1.5px solid var(--borda);
-  border-radius: 14px;
-  background: transparent;
-  color: var(--texto);
-  font: inherit;
-  cursor: pointer;
-}
-
-.relatorio p {
-  min-height: 72px;
-  margin-top: 12px;
-  overflow-wrap: anywhere;
-}
-
 /* Só depois de 1 segundo: quase sempre abre antes, e a frase só piscaria */
 .espera {
   position: fixed;
-  inset: auto 0 32px;
+  inset: auto 0 2rem;
   width: fit-content;
   margin: 0 auto;
-  padding: 12px 20px;
+  padding: 0.75rem 1.25rem;
   border-radius: 14px;
-  background: var(--fundo);
-  font-size: 18px;
+  background: var(--cartao);
   animation: aparecer 0s 1s both;
 }
 
@@ -94,17 +78,344 @@ body {
   }
 }
 
-@media (max-width: 700px) {
-  .inicio {
-    flex-direction: column;
+/* Celular: a tela em cima e o menu embaixo. No computador, o menu vai para a esquerda, no fim deste arquivo */
+.app {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  height: 100dvh;
+}
+
+.menu {
+  display: grid;
+  grid-row: 3;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  padding: 9px 4px;
+  background: var(--noite);
+}
+
+.menu button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 50px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--no-noite-suave);
+  font-size: clamp(12px, 0.75rem, 4.2vw);
+}
+
+.menu button[aria-current] {
+  color: var(--no-noite);
+  font-weight: 600;
+}
+
+.menu button:focus-visible {
+  outline-color: var(--no-noite);
+  outline-offset: -3px;
+}
+
+.icone {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.menu .icone {
+  box-sizing: content-box;
+  width: 23px;
+  height: 23px;
+  padding: 4px 13px;
+  border-radius: 12px;
+}
+
+[aria-current] .icone {
+  background: var(--feito);
+  color: var(--no-feito);
+}
+
+.tela {
+  container-type: inline-size;
+  overflow-y: auto;
+  padding: 1rem;
+  /* Como em todo celular. No computador a barra de rolagem volta */
+  scrollbar-width: none;
+}
+
+.aviso-de-baixo {
+  margin: 8px 16px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--forte);
+  color: var(--no-forte);
+  font-size: min(0.875rem, 7vw);
+  /* Com letra muito grande, o aviso rola por dentro em vez de tomar o lugar da tela */
+  max-height: 25dvh;
+  overflow-y: auto;
+}
+
+/* Continua na página, só sem tamanho: o leitor de tela só avisa do que já estava lá */
+.aviso-de-baixo:empty {
+  margin: 0;
+  padding: 0;
+}
+
+.dica {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 1rem;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--trilho);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.dica span {
+  flex: 1 1 10rem;
+}
+
+/* Cresce com a letra */
+.dica .icone {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.dica button {
+  padding: 0 12px;
+  background: none;
+  border-color: currentcolor;
+  font-weight: 600;
+}
+
+.dicas-de-novo,
+.quebrada > button {
+  margin-top: 1rem;
+}
+
+.tela:focus {
+  outline: 0;
+}
+
+/* O título encolhe antes de quebrar no meio da palavra */
+.tela h1 {
+  margin: 0;
+  font-family: Dela, system-ui, sans-serif;
+  font-size: min(1.5rem, 8cqi);
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.tela .nome-do-app {
+  margin-top: 1.5rem;
+  font-size: min(3.25rem, 8cqi);
+}
+
+/* Encolhe junto, para nunca passar o título da tela */
+.tela h2 {
+  margin: 1.5rem 0 0;
+  font-size: min(1.25rem, 7cqi);
+}
+
+.tela p {
+  margin: 0.5rem 0 0;
+  color: var(--texto-suave);
+}
+
+.capa {
+  display: block;
+  width: 100%;
+  height: 50vh;
+  border-radius: 24px;
+  object-fit: cover;
+  object-position: center 30%;
+}
+
+.tela > p[role='alert'] {
+  margin: 0 0 1rem;
+}
+
+.tela p[role='alert'] {
+  scroll-margin: 1rem;
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.opcoes {
+  min-width: 0;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.opcoes legend {
+  padding: 0 0 0.5rem;
+  font-weight: 700;
+}
+
+.opcoes div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 26rem;
+  padding: 5px;
+  border-radius: 18px;
+  background: var(--trilho);
+}
+
+.opcoes label {
+  position: relative;
+  display: grid;
+  flex: 1 1 5rem;
+  place-items: center;
+  min-width: min-content;
+  min-height: 2.75rem;
+  padding: 0 6px;
+  border-radius: 14px;
+  color: var(--texto-suave);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: normal;
+  cursor: pointer;
+}
+
+.opcoes input {
+  position: absolute;
+  opacity: 0;
+}
+
+.opcoes label:has(:checked) {
+  background: var(--forte);
+  color: var(--no-forte);
+  font-weight: 700;
+}
+
+.opcoes.com-amostra div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+  gap: 10px;
+  max-width: 44rem;
+  padding: 0;
+  background: none;
+}
+
+.opcoes.com-amostra label {
+  align-content: start;
+  gap: 8px;
+  padding: 8px;
+  border: 3px solid transparent;
+  border-radius: 24px;
+  background: var(--cartao);
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.opcoes.com-amostra label:has(:checked) {
+  border-color: var(--feito);
+}
+
+.opcoes small {
+  min-height: 1.375rem;
+  font-size: 0.8125rem;
+  color: var(--texto-suave);
+  font-weight: 500;
+}
+
+.amostra {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px 4px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 15px;
+  background: var(--fundo);
+}
+
+.amostra b {
+  grid-column: 1 / -1;
+  align-content: end;
+  height: 84px;
+  padding: 0 8px 4px;
+  border-radius: 12px;
+  background: linear-gradient(var(--noite) 36%, var(--nivel) 36%);
+  color: var(--no-nivel);
+  /* 34 px, ou o que couber no cartão estreito: o "36" é 1,75 vez mais largo que a altura da letra */
+  font: 400 min(34px, (100cqi - 12px) / 1.75) / 1.2 Dela, system-ui, sans-serif;
+  text-align: left;
+}
+
+.amostra u,
+.amostra i {
+  height: 11px;
+  border-radius: 4px;
+  background: var(--feito);
+}
+
+.amostra u {
+  grid-column: 1 / -1;
+  height: 14px;
+  border-radius: 6px;
+}
+
+.amostra i:nth-of-type(n + 4) {
+  background: var(--vazio);
+}
+
+.relatorio {
+  margin-top: 2rem;
+}
+
+.relatorio p {
+  min-height: 4.5rem;
+}
+
+@media (min-width: 800px) {
+  .app {
+    grid-template-columns: min(13.5rem, 30vw) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 
-  .inicio-capa {
-    width: 100%;
-    height: 60vh;
+  .menu {
+    grid-row: 1 / 3;
+    grid-auto-flow: row;
+    align-content: start;
+    gap: 4px;
+    padding: 14px 12px;
+    overflow-y: auto;
   }
 
-  .inicio-texto {
-    align-self: stretch;
+  .menu button {
+    flex-direction: row;
+    justify-content: start;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0 12px 0 6px;
+    font-size: min(0.9375rem, 2.2vw);
+    text-align: left;
+  }
+
+  .menu .icone {
+    width: 20px;
+    height: 20px;
+    padding: 5px;
+    border-radius: 9px;
+  }
+
+  .tela {
+    padding: 1.5rem;
+    scrollbar-width: auto;
   }
 }

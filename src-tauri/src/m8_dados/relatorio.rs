@@ -56,8 +56,11 @@ fn em_frase(linha: &Linha) -> String {
         .erro
         .as_ref()
         .map_or("certo".into(), |e| format!("ERRO {e}"));
+    let tela = linha
+        .tela
+        .map_or(String::new(), |t| format!("  tela {t:?}"));
     let (passo, acao, ms) = (&linha.passo, &linha.acao, linha.ms);
-    format!("{hora}  {passo}  {acao}  {fim}  {ms} ms")
+    format!("{hora}  {passo}  {acao}  {fim}  {ms} ms{tela}")
 }
 
 fn falha_ao_salvar(erro: &io::Error) -> Erro {

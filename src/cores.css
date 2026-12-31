@@ -1,0 +1,69 @@
+/* As três cores, no claro e no escuro. Vêm de docs/rascunhos/estilo-novo.html. Tela nenhuma usa cor fora daqui */
+:root {
+  color-scheme: light dark;
+}
+
+[data-tema='claro'] {
+  color-scheme: light;
+}
+
+[data-tema='escuro'] {
+  color-scheme: dark;
+}
+
+[data-cor='grafite'] {
+  --fundo: light-dark(#f1f2f1, #131514);
+  --cartao: light-dark(#fff, #1e2120);
+  --trilho: light-dark(#e3e5e3, #2b2f2d);
+  --borda: light-dark(#b3b7b4, #4b524e);
+  --texto: light-dark(#1b1d1c, #f0f2f0);
+  --texto-suave: light-dark(#555b57, #b4bab6);
+  --forte: light-dark(#1b1d1c, #f0f2f0);
+  --no-forte: light-dark(#fff, #1b1d1c);
+  --vazio: light-dark(#dfe2df, #343937);
+  --feito: light-dark(#25834f, #26854f);
+  --noite: light-dark(#1f2221, #262a28);
+  --nivel: #25834f;
+  --no-nivel: #fff;
+  --no-noite: #fff;
+  --no-noite-suave: #c3c9c5;
+  --no-feito: #fff;
+}
+
+[data-cor='capa'] {
+  --fundo: light-dark(#eef0f4, #10141f);
+  --cartao: light-dark(#fff, #1a2030);
+  --trilho: light-dark(#e0e4eb, #272e42);
+  --borda: light-dark(#afb6c4, #485169);
+  --texto: light-dark(#1a2133, #eef1f7);
+  --texto-suave: light-dark(#515a6e, #b1bacd);
+  --forte: light-dark(#1d2740, #eef1f7);
+  --no-forte: light-dark(#fff, #1a2133);
+  --vazio: light-dark(#dce0e9, #2e374d);
+  --feito: light-dark(#25834f, #26854f);
+  --noite: light-dark(#1d2740, #222b43);
+  --nivel: #4566a3;
+  --no-nivel: #fff;
+  --no-noite: #fff;
+  --no-noite-suave: #c6cfe2;
+  --no-feito: #fff;
+}
+
+[data-cor='clara'] {
+  --fundo: light-dark(#f4f5f4, #121614);
+  --cartao: light-dark(#fff, #1c211e);
+  --trilho: light-dark(#e6e9e6, #2a302c);
+  --borda: light-dark(#b6bcb7, #4a534d);
+  --texto: light-dark(#1b2620, #eff4f0);
+  --texto-suave: light-dark(#56605a, #b3bdb6);
+  --forte: light-dark(#1b2620, #eff4f0);
+  --no-forte: light-dark(#fff, #1b2620);
+  --vazio: light-dark(#e1e6e2, #333b36);
+  --feito: light-dark(#25834f, #26854f);
+  --noite: light-dark(#ffffff, #1c211e);
+  --nivel: light-dark(#bfe3cc, #245c3f);
+  --no-nivel: light-dark(#14291d, #effaf3);
+  --no-noite: light-dark(#1b2620, #eff4f0);
+  --no-noite-suave: light-dark(#56605a, #b3bdb6);
+  --no-feito: #fff;
+}

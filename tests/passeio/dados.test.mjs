@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { setTimeout as esperar } from 'node:timers/promises'
-import { abrirApp, clicarEEsperarAviso, iniciarProcesso, lerBanco, matar, mudarRelogio, noPrazo, novaPastaDeDados } from './app.mjs'
+import { abrirApp, clicarEEsperarAviso, iniciarProcesso, irPara, lerBanco, matar, mudarRelogio, noPrazo, novaPastaDeDados, ocuparBanco } from './app.mjs'
 
 const PRIMEIRA_VEZ = '2027-01-10T14:03:22.120Z'
 const lerTexto = ({ navegador }) => navegador.executeScript("return document.querySelector('main').innerText", [])
@@ -51,6 +51,9 @@ test('QA2-08 banco estragado: o app abre, avisa e não mexe no arquivo', async (
   writeFileSync(join(dados, 'chute.db'), estragado)
   const app = await abrirApp(dados)
   assert.match(await lerTexto(app), /Não consegui abrir os seus dados, e não mexi neles/)
+  assert.ok(Number(app.letraDoAparelho) >= 1, 'o aviso saiu sem o tamanho de letra do aparelho')
+  const espaco = await app.navegador.executeScript("return document.querySelector('.relatorio button').getBoundingClientRect().top - document.querySelector('main p').getBoundingClientRect().bottom", [])
+  assert.ok(espaco >= 16, `o botão está a ${espaco} px do aviso`)
   await app.fotografar('dados-com-problema')
   await app.fechar()
   assert.equal(readFileSync(join(dados, 'chute.db'), 'utf8'), estragado)
@@ -70,6 +73,7 @@ test('QA2-08 pasta do relatório que não dá para usar: o app avisa, e depois d
   const dados = novaPastaDeDados(t, { erros: ['relatorio_AlreadyExists'] })
   writeFileSync(join(dados, 'relatorios'), 'um arquivo no lugar da pasta')
   const app = await abrirApp(dados)
+  await irPara(app, 'Configurações')
   assert.match(await clicarEEsperarAviso(app), /Não consegui salvar o relatório/)
   rmSync(join(dados, 'relatorios'))
   assert.match(await clicarEEsperarAviso(app), /Relatório salvo/)
@@ -79,12 +83,10 @@ test('QA2-08 pasta do relatório que não dá para usar: o app avisa, e depois d
 test('banco ocupado por outro programa: a tela diz que está abrindo, e abre quando ele solta', async (t) => {
   const dados = novaPastaDeDados(t)
   await (await abrirApp(dados)).fechar()
-  const outro = new DatabaseSync(join(dados, 'chute.db'))
-  outro.exec('BEGIN IMMEDIATE')
+  const soltarBanco = ocuparBanco(dados)
   const app = await abrirApp(dados, { tela: '.espera' })
   await app.fotografar('abrindo')
-  outro.exec('ROLLBACK')
-  outro.close()
+  soltarBanco()
   await app.esperarTela('main')
   assert.match(await lerTexto(app), /O app está de pé/)
   await app.fechar()

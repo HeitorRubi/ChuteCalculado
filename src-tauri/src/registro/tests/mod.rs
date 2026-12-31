@@ -158,3 +158,26 @@ fn registro_que_so_da_para_ler_continua_saindo_no_relatorio() {
     fs::create_dir(pasta.0.join("vez")).unwrap();
     assert_eq!(registro.ultimas(10).unwrap().len(), 1);
 }
+
+#[test]
+fn s0_r007_sobra_de_um_corte_interrompido_e_apagada() {
+    let pasta = Pasta::nova();
+    // O app morreu no meio do corte e só voltou no dia seguinte
+    fs::write(pasta.0.join("cortado"), "sobra").unwrap();
+    let registro = Registro::em(pasta.0.clone());
+    registro.acao("M2_4", "pausar", || Ok(())).unwrap();
+    assert!(!pasta.0.join("cortado").exists());
+}
+
+#[test]
+fn depois_de_abrir_uma_tela_cada_linha_diz_em_qual_a_pessoa_estava() {
+    let pasta = Pasta::nova();
+    let registro = Registro::em(pasta.0.clone());
+    registro.acao("M8_1", "abrir_dados", || Ok(())).unwrap();
+    *registro.tela_aberta() = Some(Tela::Configuracoes);
+    registro
+        .acao("M8_15", "guardar_aparencia", || Ok(()))
+        .unwrap();
+    let telas: Vec<_> = linhas(&pasta).iter().map(|l| l["tela"].clone()).collect();
+    assert_eq!(telas, [json!(null), json!("configuracoes")]);
+}

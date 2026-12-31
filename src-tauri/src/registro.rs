@@ -8,19 +8,55 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::panic::Location;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
+use tauri::State;
 
 use crate::arquivos;
 use crate::erro::Erro;
 use crate::relogio;
 
 const LIMITE_EM_BYTES: u64 = 5 * 1024 * 1024;
+const PROVISORIO_DO_CORTE: &str = "cortado";
 
 pub struct Registro {
     pasta: PathBuf,
     limite: u64,
+    tela: Mutex<Option<Tela>>,
+}
+
+/// Lista fechada, para o registro nunca receber um texto qualquer da tela.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tela {
+    Inicio,
+    Configuracoes,
+}
+
+/// A tela troca sem o Rust. Isto só deixa a pista de onde a pessoa estava em cada ação.
+#[tauri::command(async)]
+pub fn abrir_tela(registro: State<Registro>, tela: Tela) -> Result<(), Erro> {
+    registro.acao("M8_13", "abrir_tela", || {
+        *registro.tela_aberta() = Some(tela);
+        Ok(())
+    })
+}
+
+/// Deixa a pista de uma tela que quebrou, como erro, porque ninguém tratou. Para quem chama, deu certo: a pista ficou.
+#[tauri::command(async)]
+pub fn tela_quebrou(registro: State<Registro>, tela: Tela) -> Result<(), Erro> {
+    registro
+        .acao("M8_13", "tela_quebrou", || {
+            // Ela quebra ao abrir, e esta linha pode chegar antes da de `abrir_tela`
+            *registro.tela_aberta() = Some(tela);
+            Err(Erro {
+                codigo: "tela_quebrou".into(),
+                mensagem: "Esta tela teve um problema.",
+            })
+        })
+        .or(Ok(()))
 }
 
 /// Os nomes curtos são os do arquivo. O significado de cada um está em `docs/tecnico.md`, em "Erros"
@@ -33,6 +69,8 @@ pub struct Linha {
     pub ok: bool,
     pub ms: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub tela: Option<Tela>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub erro: Option<String>,
 }
 
@@ -41,6 +79,7 @@ impl Registro {
         Self {
             pasta,
             limite: LIMITE_EM_BYTES,
+            tela: Mutex::new(None),
         }
     }
 
@@ -55,7 +94,7 @@ impl Registro {
         let resultado = fazer();
         let erro = resultado.as_ref().err().map(|e| e.codigo.clone());
         let ms = comecou.elapsed().as_millis() as u64;
-        self.anotar(&nova_linha(passo, nome, ms, erro));
+        self.anotar(nova_linha(passo, nome, ms, erro));
         resultado
     }
 
@@ -65,7 +104,7 @@ impl Registro {
             let arquivo = l.file().rsplit(['/', '\\']).next().unwrap_or_default();
             format!("{arquivo}:{}", l.line())
         });
-        self.anotar(&nova_linha(
+        self.anotar(nova_linha(
             "app",
             "parou",
             0,
@@ -89,9 +128,14 @@ impl Registro {
         Ok(linhas.split_off(linhas.len().saturating_sub(quantas)))
     }
 
+    fn tela_aberta(&self) -> MutexGuard<'_, Option<Tela>> {
+        self.tela.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     // Falhar aqui nunca impede o que a pessoa pediu
-    fn anotar(&self, linha: &Linha) {
-        if let Err(erro) = self.gravar(linha) {
+    fn anotar(&self, mut linha: Linha) {
+        linha.tela = *self.tela_aberta();
+        if let Err(erro) = self.gravar(&linha) {
             eprintln!("não consegui gravar no registro: {erro}");
         }
     }
@@ -126,6 +170,7 @@ fn nova_linha(passo: &str, nome: &str, ms: u64, erro: Option<String>) -> Linha {
         acao: nome.into(),
         ok: erro.is_none(),
         ms,
+        tela: None,
         erro,
     }
 }
@@ -137,6 +182,11 @@ fn dias(pasta: &Path) -> io::Result<Vec<PathBuf>> {
 
 // Saem os dias mais antigos, e o de hoje só é cortado se passar do limite sozinho
 fn caber(pasta: &Path, limite: u64) -> io::Result<()> {
+    // Sobrou de um corte em que o app morreu. A vez é deste app, então ninguém está usando
+    let sobra = pasta.join(PROVISORIO_DO_CORTE);
+    if sobra.exists() {
+        fs::remove_file(sobra)?;
+    }
     let mut tamanhos = Vec::new();
     for arquivo in dias(pasta)? {
         tamanhos.push((fs::metadata(&arquivo)?.len(), arquivo));
@@ -163,7 +213,7 @@ fn cortar(arquivo: &Path, tamanho: usize) -> io::Result<()> {
     let fim_da_linha = texto[sobra..].iter().position(|letra| *letra == b'\n');
     let comeco = fim_da_linha.map_or(texto.len(), |fim| sobra + fim + 1);
     // Troca de uma vez: se o app morrer aqui, o registro do dia continua inteiro
-    let novo = arquivo.with_file_name("cortado");
+    let novo = arquivo.with_file_name(PROVISORIO_DO_CORTE);
     fs::write(&novo, &texto[comeco..])?;
     fs::rename(novo, arquivo)
 }
