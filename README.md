@@ -58,4 +58,7 @@ pessoas fica para quando o app estiver firme.
 
 ## Licença
 
-O código será publicado com a licença AGPL-3.0: qualquer um pode usar e mudar, desde que mantenha o código aberto.
+O código usa a licença [AGPL-3.0](LICENSE): qualquer um pode usar e mudar, desde que mantenha o código aberto.
+
+As imagens de `assets/` e `src-tauri/icons/` ficam fora dela. A letra dos títulos (Dela Gothic One) usa a licença OFL, e os
+ícones do menu (Tabler Icons), a MIT.
