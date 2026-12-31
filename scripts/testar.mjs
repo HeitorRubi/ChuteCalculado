@@ -1,14 +1,19 @@
 // Roda a regressão e o passeio e grava o testes.json que o QA lê (formato na skill qa).
-// Uso: node scripts/testar.mjs [regressao|passeio] [--pasta artifacts/qa/<data-hora>]
+// Uso: node scripts/testar.mjs [regressao|passeio]
+//      node scripts/testar.mjs --pasta artifacts/qa/<data-hora>   (a rodada do QA: junta os itens `comando`, que usam a internet)
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { run } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { rodarComandos } from './itens-comando.mjs'
+import { notasEm } from './nota-qa.mjs'
 
 const TESTES_DE_CODIGO = ['scripts/*.test.mjs', 'tests/*.test.mjs', 'tests/cli-falso/*.test.mjs']
 const TESTES_DO_PASSEIO = ['tests/passeio/*.test.mjs']
+const PRAZO_DE_UM_ARQUIVO_MS = 300_000
+const PASTA_DO_QA = 'artifacts/qa'
 const MANIFESTO = ['--manifest-path', 'src-tauri/Cargo.toml']
 
 // O id vem no nome do teste: "S2-01 ..." no JavaScript e "s2_01_..." no Rust. Falha sem id também aparece, pelo nome
@@ -20,11 +25,11 @@ export function idsDe(nome) {
 // O mesmo id pode ter vários testes: um que falha derruba o id
 export function juntar(resultados, antes = {}) {
   const juntos = { ...antes }
-  for (const { nome, r, causa } of resultados) {
+  for (const { nome, r, causa, registro } of resultados) {
     const ids = idsDe(nome)
     if (!ids.length && r === 'falhou') ids.push(nome)
     if (r === 'pulou') continue
-    for (const id of ids) if (juntos[id]?.r !== 'falhou') juntos[id] = r === 'falhou' ? { r, causa } : { r }
+    for (const id of ids) if (juntos[id]?.r !== 'falhou') juntos[id] = r === 'falhou' ? { r, causa, ...(registro && { registro }) } : { r }
   }
   return juntos
 }
@@ -45,7 +50,7 @@ export async function rodarNode(arquivos, { juntos = true } = {}) {
     const pulou = skip !== undefined || todo !== undefined
     resultados.push({ nome: name, r: pulou ? 'pulou' : r, causa: r === 'falhou' ? (details.error.cause?.message ?? details.error.message) : undefined })
   }
-  const fluxo = run({ files: arquivos, concurrency: juntos })
+  const fluxo = run({ files: arquivos, concurrency: juntos, timeout: PRAZO_DE_UM_ARQUIVO_MS })
   fluxo.on('test:pass', anotar('passou')).on('test:fail', anotar('falhou'))
   for await (const _ of fluxo);
   return resultados
@@ -73,6 +78,30 @@ async function montarApp() {
   return []
 }
 
+async function testarComandos() {
+  const notas = notasEm(PASTA_DO_QA).map((rodada) => JSON.parse(readFileSync(join(PASTA_DO_QA, rodada, 'nota.json'), 'utf8')))
+  try {
+    return await rodarComandos({ versaoAprovada: notas.findLast((nota) => nota.aprovado)?.versao })
+  } catch (erro) {
+    return [{ nome: 'itens de comando do QA', r: 'falhou', causa: erro.message }]
+  }
+}
+
+// Teste com várias pastas para na que falhou, que é a última. Cada teste do passeio deixa o registro do app dele: a falha ganha a pista, e erro que o teste não provocou é falha
+export function lerRegistros(resultados, indice) {
+  const registros = indice.trim().split('\n').filter(Boolean).map((linha) => JSON.parse(linha))
+  const comPista = resultados.map((teste) => (teste.r === 'falhou' ? { ...teste, registro: registros.findLast((g) => g.teste === teste.nome)?.pasta } : teste))
+  const soltos = registros.flatMap(({ pasta, naoTratados }) => naoTratados.map((linha) => `${pasta}: ${linha.acao} ${linha.erro}`))
+  const causa = registros.length ? soltos.join('\n') : 'nenhum registro foi guardado'
+  return [...comPista, { nome: 'QA6-05 o registro do passeio não tem erro que ninguém tratou', r: causa ? 'falhou' : 'passou', causa }]
+}
+
+async function passear(pasta) {
+  const resultados = await rodarNode(globSync(TESTES_DO_PASSEIO), { juntos: false })
+  const indice = join(pasta, 'registros', 'indice.jsonl')
+  return lerRegistros(resultados, existsSync(indice) ? readFileSync(indice, 'utf8') : '')
+}
+
 function pastaDaRodada(argumentos) {
   const pedida = argumentos[argumentos.indexOf('--pasta') + 1]
   if (argumentos.includes('--pasta') && !pedida) throw new Error('Diga a pasta depois de --pasta')
@@ -86,9 +115,11 @@ async function principal(argumentos) {
   mkdirSync(pasta, { recursive: true })
   process.env.PATH = `${join(homedir(), '.cargo', 'bin')}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH}`
   process.env.CHUTE_CAPTURAS = join(pasta, 'capturas')
+  process.env.CHUTE_REGISTROS = join(pasta, 'registros')
   // O passeio vem depois, sozinho: ele mede tempo, e os outros testes ocupam o processador
   const partes = await Promise.all([...(so === 'passeio' ? [] : [testarRust(), rodarNode(globSync(TESTES_DE_CODIGO))]), ...(so === 'regressao' ? [] : [montarApp()])])
-  if (so !== 'regressao' && process.env.CHUTE_APP) partes.push(await rodarNode(globSync(TESTES_DO_PASSEIO), { juntos: false }))
+  if (so !== 'regressao' && process.env.CHUTE_APP) partes.push(await passear(pasta))
+  if (argumentos.includes('--pasta')) partes.push(await testarComandos())
   const resultados = partes.flat()
   const arquivo = join(pasta, 'testes.json')
   writeFileSync(arquivo, JSON.stringify(juntar(resultados, existsSync(arquivo) ? JSON.parse(readFileSync(arquivo, 'utf8')) : {}), null, 1))

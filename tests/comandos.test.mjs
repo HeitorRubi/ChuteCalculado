@@ -46,3 +46,24 @@ test('S0-02 comando que existe no Rust passa, com qualquer aspas e tipo', () => 
 test('S0-02 nome que não é texto fixo é acusado', () => {
   assert.equal(comandosQueFaltam({ 'util.ts': "const f = <T>(x: T) => x; invoke(nome); invoke(`a_${b}`); invoke('a' + b)" }, '').length, 3)
 })
+
+// Comando que não começa pelo registro ficaria de fora dele, e ninguém perceberia
+function comandosForaDoRegistro(codigoRust) {
+  const comandos = [...codigoRust.replace(/\/\/.*/g, '').matchAll(/#\[tauri::command[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)[\s\S]*?\{\s*([\s\S]*?)\|\|/g)]
+  const certo = (nome, comeco) => comeco.match(/^registro\s*\.acao\(\s*"(M\d_\d+)",\s*"(\w+)",\s*$/)?.[2] === nome
+  const contados = codigoRust.replace(/\/\/.*/g, '').match(/#\[tauri::command/g)?.length ?? 0
+  return [...comandos.filter(([, nome, comeco]) => !certo(nome, comeco)).map(([, nome]) => nome), ...(contados === comandos.length ? [] : ['comando que não deu para ler'])]
+}
+
+test('S0-20 todo comando do Rust passa pelo registro, com o nome dele', () => {
+  assert.deepEqual(comandosForaDoRegistro(Object.values(lerTudo('src-tauri/src/**/*.rs')).join('\n')), [])
+})
+
+test('S0-20 comando fora do registro, ou anotado com outro nome, é acusado', () => {
+  const comando = (nome, corpo) => `#[tauri::command(async)]\npub fn ${nome}(registro: State<Registro>) -> Result<(), Erro> {\n    ${corpo}\n}\n`
+  const certo = comando('certo', 'registro.acao("M2_1", "certo", || Ok(()))')
+  assert.deepEqual(comandosForaDoRegistro(certo), [])
+  assert.deepEqual(comandosForaDoRegistro(certo + comando('trocado', 'registro.acao("M2_1", "certo", || Ok(()))')), ['trocado'])
+  assert.deepEqual(comandosForaDoRegistro(comando('solto', 'let x = || 1; Ok(())')), ['solto'])
+  assert.deepEqual(comandosForaDoRegistro(comando('mudo', 'Ok(())')), ['comando que não deu para ler'])
+})

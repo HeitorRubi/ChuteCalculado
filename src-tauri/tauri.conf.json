@@ -19,7 +19,8 @@
         "minWidth": 360,
         "minHeight": 600,
         "center": true,
-        "backgroundColor": "#1b2150"
+        "backgroundColor": "#1b2150",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,DnsOverHttpsUpgrade --disable-background-networking --disable-component-update --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE localhost\""
       }
     ],
     "security": {

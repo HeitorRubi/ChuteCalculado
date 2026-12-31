@@ -157,7 +157,7 @@ function cenario(t) {
     grava(`${pasta}/testes.json`, JSON.stringify({ ...ok(itens.map((i) => i.slice(2, 8))), ...testes }))
     return pasta
   }
-  return { grava, roda, feature }
+  return { raiz, grava, roda, feature }
 }
 const ciclo = 'src-tauri/src/m2_ciclo/mod.rs'
 const assuntos = 'src-tauri/src/m3_assuntos/mod.rs'
@@ -205,4 +205,13 @@ test('o alcance traz só o que mudou, quem usa e as telas diferentes, e barra fe
   const grande = roda(feature('d3', { [ciclo]: '// linha\n'.repeat(401) }, ['S2-01', 'S3-01'], dois), '--alcance')
   assert.equal(grande.status, 1)
   assert.match(grande.texto, /Divida a feature/)
+})
+
+test('na primeira nota, `desde` tira da leitura o que já existia, e depois de um aprovado não vale mais', (t) => {
+  const { raiz, roda, feature } = cenario(t)
+  const testes = ok(['S2-01'])
+  const antes = JSON.parse(readFileSync(join(raiz, feature('d1', { [ciclo]: '// linha\n'.repeat(401) }, ['S2-01'], testes), 'rodada.json'))).versao
+  assert.match(roda(feature('d2', { [assuntos]: '// novo\n' }, ['S2-01'], testes, { desde: antes }), '--alcance').texto, /: 1 linhas/)
+  roda('artifacts/qa/d2')
+  assert.match(roda(feature('d3', { [assuntos]: '// novo\n// mais\n' }, ['S2-01'], testes, { desde: antes }), '--alcance').texto, /último QA aprovado .*: 1 linhas/)
 })

@@ -15,6 +15,7 @@
     "passeio": "node scripts/testar.mjs passeio"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

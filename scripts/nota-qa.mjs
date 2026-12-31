@@ -153,8 +153,9 @@ const linhasDe = (...args) => { try { return git(...args).split('\n').filter(Boo
 const VAZIO = '4b825dc642cb6eb9a060e54bf8d69288fbee4904' // a árvore vazia do git: na primeira feature, tudo é novo
 
 // O programa testa o app inteiro. A IA lê só isto: o que mudou desde o último QA aprovado, quem usa o que mudou e as telas diferentes
-export function alcance(pasta, aprovada, pastaAprovada) {
-  const de = aprovada?.versao ?? VAZIO
+// `desde` vale só enquanto não há QA aprovado: é onde acabou o código que já existia antes da primeira nota
+export function alcance(pasta, aprovada, pastaAprovada, desde = VAZIO) {
+  const de = aprovada?.versao ?? desde
   const arquivos = linhasDe('-c', 'core.quotepath=off', 'diff', '--no-renames', '--numstat', de, 'HEAD', '--', ...CODIGO, ':!*.lock', ':!src-tauri/gen', ':!src-tauri/icons')
     .map((l) => l.split('\t')).map(([mais, menos, nome]) => ({ nome, linhas: (Number(mais) || 0) + (Number(menos) || 0), teste: /\.test\.|\/tests\//.test(nome) }))
   const mudou = new Set(arquivos.map((a) => a.nome))
@@ -166,7 +167,7 @@ export function alcance(pasta, aprovada, pastaAprovada) {
   return { de, arquivos, vizinhos, telas, sumiram: antes.filter((f) => !fotos(pasta).includes(f)), abertas: aprovada?.falhas ?? [], linhas: arquivos.filter((a) => !a.teste).reduce((s, a) => s + a.linhas, 0) }
 }
 
-const notasEm = (pasta) => (!existsSync(pasta) ? [] : readdirSync(pasta).sort().filter((d) => existsSync(join(pasta, d, 'nota.json'))))
+export const notasEm = (pasta) => (!existsSync(pasta) ? [] : readdirSync(pasta).sort().filter((d) => existsSync(join(pasta, d, 'nota.json'))))
 const sair = (texto, codigo) => { console.error(texto); process.exit(codigo) }
 
 function principal() {
@@ -189,9 +190,9 @@ function principal() {
   const anterior = antes.at(-1)?.[1]
   const [pastaAprovada, aprovada] = antes.findLast(([, x]) => x.aprovado) ?? []
   if (process.argv.includes('--alcance')) {
-    const a = alcance(pasta, aprovada, pastaAprovada)
+    const a = alcance(pasta, aprovada, pastaAprovada, json('rodada.json').desde)
     const parte = (titulo, itens) => console.log(`\n${titulo}: ${itens.length || 'nada'}${itens.map((i) => `\n- ${i}`).join('')}`)
-    console.log(`Desde ${aprovada ? `o último QA aprovado (${a.de})` : 'o começo'}: ${a.linhas} linhas de código`)
+    console.log(`Desde ${aprovada ? `o último QA aprovado (${a.de})` : a.de === VAZIO ? 'o começo' : a.de}: ${a.linhas} linhas de código`)
     parte('Ler o que mudou', a.arquivos.map((x) => `${x.nome} (${x.linhas})`))
     parte('Conferir só o trecho que usa o que mudou', a.vizinhos)
     parte('Olhar as telas que ficaram diferentes', a.telas)

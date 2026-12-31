@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { idsDe, juntar, lerCargo, rodarNode } from './testar.mjs'
+import { idsDe, juntar, lerCargo, lerRegistros, rodarNode } from './testar.mjs'
 
 test('acha os ids no nome do teste, no Rust e no JavaScript', () => {
   assert.deepEqual(idsDe('m2_ciclo::tests::s2_01_parcial_continua'), ['S2-01'])
@@ -52,4 +52,14 @@ test('a versão publicada não leva o plugin que controla o app de fora', () => 
   const arvore = (...extra) => execFileSync('cargo', ['tree', '--offline', '--prefix', 'none', '--manifest-path', 'src-tauri/Cargo.toml', ...extra], { encoding: 'utf8' })
   assert.doesNotMatch(arvore(), /wdio/)
   assert.match(arvore('--features', 'passeio'), /tauri-plugin-wdio-webdriver/)
+})
+
+test('a falha do passeio leva o registro dela, e erro que ninguém tratou derruba o QA6-05', () => {
+  const falha = [{ nome: 'S2-01 pausa', r: 'falhou', causa: 'x' }]
+  const linha = (naoTratados) => `${JSON.stringify({ teste: 'S2-01 pausa', pasta: 'registros/a', naoTratados })}\n`
+  assert.deepEqual(juntar(lerRegistros(falha, linha([]))), { 'S2-01': { r: 'falhou', causa: 'x', registro: 'registros/a' }, 'QA6-05': { r: 'passou' } })
+  const duas = lerRegistros(falha, linha([]) + linha([]).replace('registros/a', 'registros/b'))
+  assert.equal(duas[0].registro, 'registros/b', 'vale a pasta em que o teste parou')
+  assert.match(juntar(lerRegistros([], linha([{ acao: 'pausar', erro: 'banco' }])))['QA6-05'].causa, /registros\/a: pausar banco/)
+  assert.equal(juntar(lerRegistros([], ''))['QA6-05'].r, 'falhou')
 })

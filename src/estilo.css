@@ -2,6 +2,7 @@
   --fundo: #1b2150;
   --texto: #f3f4fb;
   --texto-suave: #c3c8e6;
+  --borda: #6f78b0;
 }
 
 * {
@@ -51,6 +52,46 @@ body {
   margin: 0;
   color: var(--texto-suave);
   font-size: 18px;
+}
+
+.relatorio {
+  margin-top: 32px;
+}
+
+.relatorio button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid var(--borda);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+}
+
+.relatorio p {
+  min-height: 72px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* Só depois de 1 segundo: quase sempre abre antes, e a frase só piscaria */
+.espera {
+  position: fixed;
+  inset: auto 0 32px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 12px 20px;
+  border-radius: 14px;
+  background: var(--fundo);
+  font-size: 18px;
+  animation: aparecer 0s 1s both;
+}
+
+@keyframes aparecer {
+  from {
+    visibility: hidden;
+  }
 }
 
 @media (max-width: 700px) {
