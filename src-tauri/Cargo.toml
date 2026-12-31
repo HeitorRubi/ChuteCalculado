@@ -15,6 +15,11 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+tauri-plugin-wdio-webdriver = { version = "2", optional = true }
+
+# Só para o robô de testes: deixa controlar o app de fora, então nunca entra na versão publicada
+[features]
+passeio = ["dep:tauri-plugin-wdio-webdriver"]
 
 # Os números ficam em clippy.toml
 [lints.clippy]
