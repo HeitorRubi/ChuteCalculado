@@ -1,0 +1,16 @@
+node_modules/
+dist/
+target/
+artifacts/
+graphify-out/
+.alethe/
+.claude/settings.local.json
+.claude/worktrees/
+.env*
+*.log
+# Imagens de terceiros, só para teste neste PC
+Base Conhecimento/imagens-primeiro-uso/
+docs/rascunhos/primeiro-uso.html
+# Símbolo de anime: não pode entrar no histórico, que vai ser público
+docs/rascunhos/animacao-ciclojutsu.html
+docs/rascunhos/animacao-multiclones.html

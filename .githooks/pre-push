@@ -1,0 +1,10 @@
+#!/bin/sh
+# O GitHub é público, e o planejamento fica só neste PC, nem no histórico. A main só recebe código com QA aprovado (skill qa)
+while read -r _ versao destino _; do
+  if [ -n "$(git log -1 --format=%h "$versao" -- planejamento docs 'Base Conhecimento' CLAUDE.md AGENTS.md .claude 2>/dev/null)" ]; then
+    echo 'Envio barrado: esse histórico tem o planejamento. Para o GitHub vai a branch "publico".' >&2
+    exit 1
+  fi
+  if [ "$destino" = refs/heads/main ]; then node scripts/nota-qa.mjs --conferir || exit 1; fi
+done
+exit 0
